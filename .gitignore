@@ -44,3 +44,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 backend/venv/
+
+# Environment files (contain secrets)
+.env
+.env.local
+.env.*.local
+backend/.env
+backend/**/.env

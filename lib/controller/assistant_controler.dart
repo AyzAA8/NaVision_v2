@@ -4,6 +4,7 @@ import '../../services/camera_service.dart';
 import '../services/gemma_service.dart';
 import '../../services/tts_service.dart';
 import '../../services/voice_service.dart';
+
 class AssistantController {
   final VoiceService _voice = VoiceService();
   final CameraService _camera = CameraService();
@@ -50,7 +51,8 @@ class AssistantController {
     // Let errors throw — HomeScreen handles display
     return await _gemma.generateCaption(
       prepared,
-      prompt: 'Describe the surroundings clearly for a blind person. Be concise and practical.',
+      prompt:
+          'Describe the surroundings clearly for a blind person. Be concise and practical.',
     );
   }
 
@@ -65,7 +67,8 @@ class AssistantController {
     final imageBytes = await _prepareImageBytes(rawBytes);
     final caption = await _gemma.generateCaption(
       imageBytes,
-      prompt: 'Describe the surroundings clearly for a blind person. Be concise and practical.',
+      prompt:
+          'Describe the surroundings clearly for a blind person. Be concise and practical.',
     );
     await _tts.speak(caption);
   }
@@ -79,7 +82,8 @@ class AssistantController {
     final imageBytes = await _prepareImageBytes(rawBytes);
     final caption = await _gemma.generateCaption(
       imageBytes,
-      prompt: 'List any obstacles directly in front of the user. Be brief and specific.',
+      prompt:
+          'List any obstacles directly in front of the user. Be brief and specific.',
     );
     await _tts.speak(caption);
   }
@@ -89,9 +93,28 @@ class AssistantController {
   }
 
   void dispose() {
-    _voice.dispose();
-    _camera.dispose();
-    _gemma.dispose();
-    _tts.dispose();
+    try {
+      _voice.dispose();
+    } catch (e) {
+      print('AssistantController voice dispose error: $e');
+    }
+
+    try {
+      _camera.dispose();
+    } catch (e) {
+      print('AssistantController camera dispose error: $e');
+    }
+
+    try {
+      _gemma.dispose();
+    } catch (e) {
+      print('AssistantController gemma dispose error: $e');
+    }
+
+    try {
+      _tts.dispose();
+    } catch (e) {
+      print('AssistantController tts dispose error: $e');
+    }
   }
 }

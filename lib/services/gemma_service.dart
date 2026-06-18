@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class GemmaService {
-  static const _groqApiKey = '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';
+  // TODO: Load from secure storage or environment, NOT hardcoded
+  static const _groqApiKey = '';
   static const _groqUrl = 'https://api.groq.com/openai/v1/chat/completions';
   static const _model = 'meta-llama/llama-4-scout-17b-16e-instruct';
 
@@ -13,10 +14,12 @@ class GemmaService {
   Future<void> init() async {
     try {
       // Quick ping to verify API key works
-      final response = await http.get(
-        Uri.parse('https://api.groq.com/openai/v1/models'),
-        headers: {'Authorization': 'Bearer $_groqApiKey'},
-      ).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(
+            Uri.parse('https://api.groq.com/openai/v1/models'),
+            headers: {'Authorization': 'Bearer $_groqApiKey'},
+          )
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode != 200) {
         throw Exception('Invalid Groq API key or unreachable');
@@ -36,7 +39,8 @@ class GemmaService {
 
   Future<String> generateCaption(
     Uint8List imageBytes, {
-    String prompt = 'Describe this image in one or two short sentences only. Be direct and concise.',
+    String prompt =
+        'Describe this image in one or two short sentences only. Be direct and concise.',
   }) async {
     _ensureReady();
     return _generate(prompt: prompt, imageBytes: imageBytes);
@@ -55,9 +59,7 @@ class GemmaService {
         'content': [
           {
             'type': 'image_url',
-            'image_url': {
-              'url': 'data:image/jpeg;base64,$base64Image',
-            },
+            'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
           },
           {'type': 'text', 'text': prompt},
         ],

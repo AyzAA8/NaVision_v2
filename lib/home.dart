@@ -41,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     )..repeat(reverse: true);
 
     _voiceAgent = VoiceAgentService(
-      backendUrl: "http://192.168.18.209:8000",
+      backendUrl: "http://192.168.0.115:8000",
       livekitUrl: "wss://navvision-7cc6ji3o.livekit.cloud",
 
       onConnectionChanged: (connected) {
