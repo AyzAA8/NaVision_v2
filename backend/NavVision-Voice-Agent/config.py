@@ -5,7 +5,7 @@
 # ---------------------------------------------------------------------------
 
 # Seconds of silence between navigation direction announcements
-NAV_DEBOUNCE_SECS: float = 2.0
+NAV_DEBOUNCE_SECS: float = 1.0
 
 # Distance threshold (metres) below which pipeline marks an object as danger
 CLOSE_OBJECT_THRESHOLD: float = 1.5
@@ -15,7 +15,7 @@ CLOSE_OBJECT_THRESHOLD: float = 1.5
 # ---------------------------------------------------------------------------
 
 STOP_WORDS: set[str] = {
-    "stop", "cancel", "end", "quit", "exit", "halt", "pause",
+    "stop", "cancel", "end", "quit", "exit", "halt", "pause", "close",
     "back", "home", "return", "never mind", "nevermind", "abort",
 }
 

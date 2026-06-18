@@ -5,7 +5,7 @@ LiveKit-powered voice assistant for visually impaired users.
 Modules:
   - HOME        : Greeting + corner-button guidance
   - NAVIGATION  : Real-time obstacle + direction narration (pipeline texts)
-  - SCENE_DESC  : LLaVA scene description narration
+  - SCENE_DESC  : Scene description narration (Groq-hosted Llama 4 Scout vision)
   - OCR         : Text extraction readout
   - VOICE_CMD   : Voice-driven module launcher + Google Maps navigation
 """
@@ -235,6 +235,17 @@ class NavVisionAgent(Agent):
             )
             await self._go_home()
 
+        elif event == "module_closed":
+            # Flutter screen was popped (back button, system back, or any
+            # other path that isn't the agent's own go_home). Resync our
+            # state machine to HOME without re-speaking — the user already
+            # knows they left the module.
+            if self._state not in (AppState.HOME, AppState.CONFIRMING_EXIT):
+                if self._nav_task and not self._nav_task.done():
+                    self._nav_task.cancel()
+                self._state = AppState.HOME
+                self._nav_queue.clear()
+
     # ------------------------------------------------------------------
     # User speech interception
     # ------------------------------------------------------------------
@@ -333,10 +344,11 @@ class NavVisionAgent(Agent):
         elif module == "ocr":
             self._state = AppState.OCR
             await self.session.say(
-                "Text reading mode. Bring the text in front of your camera "
-                "and tap the button to take a picture. I'll read everything I find.",
+                "Text reading mode. Aim your camera at the text, "
+                "then say yes and I'll capture it. Shall I go ahead?",
                 allow_interruptions=False,
             )
+            # Capture is triggered when user says yes → _handle_ocr_response
 
         elif module == "voice_command":
             self._state = AppState.VOICE_CMD
@@ -462,8 +474,7 @@ class NavVisionAgent(Agent):
     async def _handle_ocr_response(self, text: str) -> None:
         if self._is_affirmative(text):
             await self.session.say(
-                "Ready. Bring the next text in front of your camera and tap the button.",
-                allow_interruptions=False,
+                "Capturing now, one moment.", allow_interruptions=False
             )
             await self._send_cmd("capture_ocr")
         else:
@@ -613,8 +624,10 @@ class NavVisionAgent(Agent):
 
     @staticmethod
     def _has_stop_word(text: str) -> bool:
-        words = set(text.split())
-        return bool(words & config.STOP_WORDS)
+        # Phrase containment, not word-set intersection — STOP_WORDS has
+        # multi-word entries (e.g. "never mind") that a word-set
+        # intersection could never match.
+        return any(phrase in text for phrase in config.STOP_WORDS)
 
     async def _ask_exit_confirmation(self) -> None:
         self._prev_state = self._state

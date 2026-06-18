@@ -8,6 +8,7 @@ Pillow
 numpy
 websockets
 opencv-python
+httpx
 livekit-api
 python-dotenv
 livekit-agents[openai,silero]>=1.0.0,<2.0.0

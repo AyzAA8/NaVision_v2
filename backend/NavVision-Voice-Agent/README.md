@@ -28,10 +28,10 @@ Handles real-time navigation guidance, scene description, OCR text reading, and 
 
 ## 1. Project Context & Full Picture
 
-**NavVision** is a mobile app for visually impaired users. The Flutter app already runs three on-device AI models:
-- **YOLOv8n** — detects objects (chairs, doors, people) and their distances via DepthAnythingV2
-- **LLaVA** — describes the scene around the user from camera frames
-- **OCR** — reads text from images aloud
+**NavVision** is a mobile app for visually impaired users. The Flutter app drives three AI pipelines:
+- **YOLOv8n** — detects objects (chairs, doors, people) and their distances via DepthAnythingV2 (runs on the backend server, frames streamed from the phone)
+- **Scene description** — describes the user's surroundings from a camera frame, via Groq-hosted Llama 4 Scout vision (proxied through the backend's `/caption` endpoint so the Groq key stays server-side)
+- **OCR** — reads text from images aloud, same Llama 4 Scout vision pipeline as scene description
 
 The app has a **4-corner button UI** (designed for blind users who navigate by touch):
 - Top-right → Navigation assistance
@@ -63,9 +63,15 @@ The app has a **4-corner button UI** (designed for blind users who navigate by t
 │       ├── LLM    (Groq llama-3.3-70b) understand + respond   │
 │       └── TTS    (edge-tts)           text → spoken audio     │
 │                                                               │
+│   main.py  ──  FastAPI server (same machine)                  │
+│       ├── /token     issues LiveKit access tokens              │
+│       ├── /ws        YOLOv8n + DepthAnythingV2 obstacle feed   │
+│       └── /caption    proxies image captions to Groq           │
+│                       (Llama 4 Scout vision — scene + OCR)     │
+│                                                               │
 │   Everything connected through livekit-agents framework       │
 └───────────────────────────┬──────────────────────────────────┘
-                            │  WebRTC (internet)
+                            │  WebRTC (agent) + HTTP/WS (main.py)
                             ▼
               ┌─────────────────────────┐
               │   LiveKit Cloud          │  just a relay/router
@@ -76,9 +82,9 @@ The app has a **4-corner button UI** (designed for blind users who navigate by t
 ┌──────────────────────────────────────────────────────────────┐
 │                   Flutter App (phone)                         │
 │                                                               │
-│   YOLOv8n + DepthAnythingV2   (on-device, no internet)       │
-│   LLaVA scene description     (on-device, no internet)       │
-│   OCR                         (on-device, no internet)       │
+│   Camera capture + UI only — all inference happens on the    │
+│   backend server above. The phone streams frames out and     │
+│   plays narration back; it does not run any model locally.   │
 │                                                               │
 │   Mic audio ─────────────────────────────────────────►       │
 │   ◄─────────────────────────────────── TTS audio back        │
@@ -87,7 +93,7 @@ The app has a **4-corner button UI** (designed for blind users who navigate by t
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**Key design principle:** The phone does all vision (camera-based AI). The laptop/server does all voice (microphone-based AI). They communicate through LiveKit's data channel (JSON messages) and audio channel (WebRTC). The phone's CPU/GPU is never touched by the voice agent.
+**Key design principle:** The phone captures and displays; the backend server does all inference (vision and voice) and the agent narrates the results back. They communicate through LiveKit's data/audio channels (voice + commands) and a plain HTTP/WebSocket connection to `main.py` (camera frames + captions). The phone's CPU/GPU is never touched by any model.
 
 ---
 
@@ -269,7 +275,7 @@ The agent has 6 states. All transitions are logged to the console.
 - Warnings ("Careful, obstacle at 1.2m") → spoken immediately, interrupts any current speech
 - Directions ("Keep going forward") → queued, only the most recent one spoken after 2 seconds of silence
 
-**SCENE_DESC** — tells Flutter to capture and run LLaVA. Receives the description text, speaks it, then asks if the user wants another look.
+**SCENE_DESC** — tells Flutter to capture and caption (Groq-hosted Llama 4 Scout vision, via the backend's `/caption` proxy). Receives the description text, speaks it, then asks if the user wants another look.
 
 **OCR** — tells Flutter to capture and run OCR. Receives the extracted text, reads it aloud prefixed with "I'm going to read the text I've extracted", then asks if the user wants to read more.
 
@@ -451,7 +457,7 @@ class NavVisionService {
     switch (command) {
       case 'go_home':          _navigateToHome(); break;
       case 'launch_module':    _launchModule(msg['module']); break;
-      case 'capture_scene':    _triggerLLaVACapture(); break;
+      case 'capture_scene':    _triggerSceneCapture(); break;
       case 'capture_ocr':      _triggerOCRCapture(); break;
       case 'request_gps':      _sendGPS(); break;
       case 'maps_route':       _showMapRoute(msg['steps']); break;
@@ -524,7 +530,7 @@ void sendNavigationText(String text) {
   );
 }
 
-// Called when LLaVA produces its scene description
+// Called when the /caption backend proxy returns a scene description
 void sendSceneDescription(String description) {
   _room.localParticipant?.publishData(
     utf8.encode(jsonEncode({'event': 'scene_description', 'text': description})),
@@ -567,7 +573,7 @@ void sendError(String message) {
 |-------|----------------|-------------|
 | `module_start` | `module`: `navigation` / `scene` / `ocr` / `voice_command` | User taps a corner button |
 | `navigation_text` | `text` | Every line YOLOv8/DepthAnything outputs |
-| `scene_description` | `text` | LLaVA model completes a description |
+| `scene_description` | `text` | Vision caption (Groq Llama 4 Scout) completes a description |
 | `ocr_text` | `text` | OCR model completes extraction |
 | `gps_location` | `lat` (float), `lng` (float) | In response to agent's `request_gps` command |
 | `module_error` | `message` (optional string) | Any pipeline exception |
@@ -578,7 +584,7 @@ void sendError(String message) {
 |---------|-------------|----------------------|
 | `go_home` | — | Navigate to the home screen |
 | `launch_module` | `module` (string) | Open the specified module screen |
-| `capture_scene` | — | Trigger camera frame + run LLaVA |
+| `capture_scene` | — | Trigger camera frame + caption via /caption proxy |
 | `capture_ocr` | — | Trigger camera frame + run OCR |
 | `request_gps` | — | Read device GPS and send `gps_location` back |
 | `maps_route` | `destination` (string), `steps` (list of strings) | Show route on map |
@@ -733,7 +739,7 @@ navvision_agent/
 *This section exists so a future AI assistant (like Claude) can pick up this project with full context without re-deriving everything.*
 
 ### What this project is
-A Python LiveKit voice agent for the NavVision mobile app — a Flutter app that helps visually impaired users via on-device YOLOv8n (navigation), LLaVA (scene description), and OCR (text reading). The agent provides the voice layer: it greets users, speaks pipeline outputs intelligently, and listens for commands.
+A Python LiveKit voice agent for the NavVision mobile app — a Flutter app that helps visually impaired users via backend-hosted YOLOv8n (navigation), Groq Llama 4 Scout vision (scene description and OCR, via the `/caption` proxy in `main.py`). The agent provides the voice layer: it greets users, speaks pipeline outputs intelligently, and listens for commands.
 
 ### Current working state (as of June 2026)
 - All dependencies installed in `.venv` (Python 3.13, livekit-agents 1.5.17)
