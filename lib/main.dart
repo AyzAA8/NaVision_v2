@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nav_vision/camerareader.dart';
-import 'package:nav_vision/home.dart';
+import 'package:nav_vision/home.dart';``
 import 'package:nav_vision/navigation.dart';
 
 void main() {
@@ -12,7 +12,7 @@ class NavVision extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return const MaterialApp(``
       debugShowCheckedModeBanner: false,
       home: HomeScreen(),
     );
