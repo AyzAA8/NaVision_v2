@@ -1,0 +1,14 @@
+# ── LiveKit Agents ────────────────────────────────────────────────────────────
+# Core framework + OpenAI plugin (used for Ollama LLM + Groq STT)
+# + Silero plugin (local VAD, no API key)
+livekit-agents[openai,silero]>=1.0.0,<2.0.0
+
+# ── TTS ───────────────────────────────────────────────────────────────────────
+edge-tts>=6.1.9          # Microsoft free TTS (requires internet)
+miniaudio>=1.58          # MP3 → PCM decoder (pure Python, no ffmpeg needed)
+
+# ── Google Maps ───────────────────────────────────────────────────────────────
+aiohttp>=3.9.0           # Async HTTP for Maps API calls
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0     # .env file loading

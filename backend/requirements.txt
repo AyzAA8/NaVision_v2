@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+ultralytics
+torch
+torchvision
+transformers
+Pillow
+numpy
+websockets
+opencv-python
+livekit-api
+python-dotenv
+livekit-agents[openai,silero]>=1.0.0,<2.0.0
+edge-tts>=6.1.9
+miniaudio>=1.58
+aiohttp>=3.9.0

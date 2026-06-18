@@ -1,0 +1,127 @@
+<mxfile host="app.diagrams.net" modified="2025-02-02T10:42:00.000Z" agent="5.0 (Windows)" version="20.6.3" editor="diagramly">
+  <diagram id="navvision-activity" name="NavVision Activity Diagram">
+    <mxGraphModel dx="1280" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- Swimlane: AI Voice Assistant -->
+        <mxCell id="lane1" value="AI Voice Assistant" style="swimlane;fontSize=14;" parent="1" vertex="1">
+          <mxGeometry x="0" y="0" width="350" height="1600" as="geometry"/>
+        </mxCell>
+
+        <!-- Swimlane: User -->
+        <mxCell id="lane2" value="User" style="swimlane;fontSize=14;" parent="1" vertex="1">
+          <mxGeometry x="350" y="0" width="350" height="1600" as="geometry"/>
+        </mxCell>
+
+        <!-- Swimlane: System Processing -->
+        <mxCell id="lane3" value="System Processing" style="swimlane;fontSize=14;" parent="1" vertex="1">
+          <mxGeometry x="700" y="0" width="350" height="1600" as="geometry"/>
+        </mxCell>
+
+        <!-- Swimlane: Modules -->
+        <mxCell id="lane4" value="Modules" style="swimlane;fontSize=14;" parent="1" vertex="1">
+          <mxGeometry x="1050" y="0" width="350" height="1600" as="geometry"/>
+        </mxCell>
+
+        <!-- Start Node -->
+        <mxCell id="start" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#000000;" parent="lane1" vertex="1">
+          <mxGeometry x="140" y="40" width="30" height="30" as="geometry"/>
+        </mxCell>
+
+        <!-- AI Assistant activates -->
+        <mxCell id="aiActivate" value="AI Voice Assistant activates" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane1" vertex="1">
+          <mxGeometry x="60" y="100" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Speak options -->
+        <mxCell id="speakOptions" value="System speaks available options:
+1. Object Detection
+2. Scene Description
+3. Text Reading (OCR→TTS)
+4. Navigation Assistance" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane1" vertex="1">
+          <mxGeometry x="60" y="200" width="260" height="120" as="geometry"/>
+        </mxCell>
+
+        <!-- User voice command -->
+        <mxCell id="userCommand" value="User gives voice command" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane2" vertex="1">
+          <mxGeometry x="60" y="200" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Decision Node -->
+        <mxCell id="decision" value="" style="rhombus;whiteSpace=wrap;html=1;" parent="lane3" vertex="1">
+          <mxGeometry x="140" y="200" width="80" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- MODULE 1: Object Detection -->
+        <mxCell id="odCapture" value="Capture live camera feed" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="100" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="odYOLO" value="Run YOLO/CV model for object detection" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="180" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="odTTS" value="Convert objects to speech (TTS)" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="260" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- MODULE 2: Scene Description -->
+        <mxCell id="sdCapture" value="Capture live camera feed" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="360" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="sdAI" value="Generate scene description using AI/LLM" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="440" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="sdTTS" value="Convert description to speech (TTS)" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="520" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- MODULE 3: Text Reading -->
+        <mxCell id="trCapture" value="Capture image of text/document" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="620" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="trOCR" value="Extract text using OCR" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="700" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="trTTS" value="Convert text to speech (TTS)" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="780" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- MODULE 4: Navigation -->
+        <mxCell id="navCapture" value="Capture environment feed" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="880" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="navDetect" value="Object+Obstacle detection (YOLO+U-Net)" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="960" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="navPath" value="Compute safe path and instructions" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane4" vertex="1">
+          <mxGeometry x="60" y="1040" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Common Feedback -->
+        <mxCell id="feedback" value="Provide audio feedback to user" style="rounded=1;whiteSpace=wrap;html=1;" parent="lane3" vertex="1">
+          <mxGeometry x="120" y="1400" width="260" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- User decision -->
+        <mxCell id="repeatDecision" value="User wants another task?" style="rhombus;whiteSpace=wrap;html=1;" parent="lane2" vertex="1">
+          <mxGeometry x="140" y="1480" width="100" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- End Node -->
+        <mxCell id="end" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#000000;" parent="lane1" vertex="1">
+          <mxGeometry x="140" y="1550" width="30" height="30" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
