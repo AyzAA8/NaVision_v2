@@ -77,9 +77,8 @@ class VoiceAgentService {
   /// module switch (navigation, scene, ocr, voice command, go-home, etc.)
   /// until the app itself disposes this service.
   ///
-  /// The microphone starts DISABLED — the user enables it per utterance via
-  /// [setMicEnabled] (push-to-talk), but the data channel and the agent's
-  /// TTS playback work regardless of mic state.
+  /// The microphone starts ENABLED — this is an always-listening agent, not
+  /// push-to-talk. [setMicEnabled] is only there for a manual mute toggle.
   Future<bool> connectSession() async {
     if (_isConnected && _room.connectionState == ConnectionState.connected) {
       print("Voice agent session already connected");
@@ -132,12 +131,20 @@ class VoiceAgentService {
       _isConnected = true;
       onConnectionChanged?.call(true);
 
-      // Mic starts OFF. The agent can still speak (TTS) and receive data
-      // messages from Flutter (navigation_text, scene_description, etc.)
-      // with the mic disabled — only the user's own speech input is gated.
-      await _room.localParticipant?.setMicrophoneEnabled(false);
-      _micEnabled = false;
-      onMicChanged?.call(false);
+      // Mic defaults to ON. A failure here shouldn't fail the whole
+      // connection — the room is already up and the agent can still speak
+      // and receive data messages either way — so this is isolated from the
+      // outer try/catch instead of letting a transient mic-track error mark
+      // the entire session as disconnected.
+      try {
+        await _room.localParticipant?.setMicrophoneEnabled(true);
+        _micEnabled = true;
+        onMicChanged?.call(true);
+      } catch (e) {
+        print("MIC ENABLE ERROR (connection still OK): $e");
+        _micEnabled = false;
+        onMicChanged?.call(false);
+      }
 
       print("Voice agent session established");
       return true;
@@ -213,6 +220,11 @@ class VoiceAgentService {
   /// having sent launch_module itself).
   Future<void> sendModuleStart(String module) =>
       _publish({'event': 'module_start', 'module': module});
+
+  /// Tell the agent a module's screen was closed (back button, system back,
+  /// or any other path) so its state machine resyncs to HOME even if the
+  /// agent itself didn't initiate the exit.
+  Future<void> sendModuleClosed() => _publish({'event': 'module_closed'});
 
   /// Rapid-fire pipeline narration text while navigation is active.
   Future<void> sendNavigationText(String text) =>

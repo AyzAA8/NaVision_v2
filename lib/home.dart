@@ -26,6 +26,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Route<dynamic>? _currentModuleRoute;
   bool _moduleScreenOpen = false;
 
+  // Fresh GlobalKey per module launch — lets the agent's capture_scene /
+  // capture_ocr commands reach into the currently-pushed screen and trigger
+  // a capture directly, since the agent has no other handle to it.
+  GlobalKey<CameraReaderScreenState>? _sceneKey;
+  GlobalKey<TextPageState>? _textKey;
+
   @override
   void initState() {
     super.initState();
@@ -41,14 +47,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     )..repeat(reverse: true);
 
     _voiceAgent = VoiceAgentService(
-      backendUrl: "http://192.168.0.115:8000",
+      backendUrl: "http://192.168.18.59:8000",
       livekitUrl: "wss://navvision-7cc6ji3o.livekit.cloud",
 
       onConnectionChanged: (connected) {
         if (!mounted) return;
         setState(() {
           isConnected = connected;
-          _status = connected ? "Tap microphone to speak" : "Connecting...";
+          _status = connected ? "Listening..." : "Connecting...";
         });
       },
 
@@ -56,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         if (!mounted) return;
         setState(() {
           isUserSpeaking = enabled;
-          _status = enabled ? "Listening..." : "Tap microphone to speak";
+          _status = enabled ? "Listening..." : "Muted — tap mic to resume";
         });
       },
 
@@ -84,11 +90,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
           final Widget screen;
           if (module == "navigation") {
-            screen = SpeechPage();
+            screen = SpeechPage(voiceAgent: _voiceAgent);
           } else if (module == "scene") {
-            screen = CameraReaderScreen();
+            _sceneKey = GlobalKey<CameraReaderScreenState>();
+            screen = CameraReaderScreen(
+              key: _sceneKey,
+              voiceAgent: _voiceAgent,
+            );
           } else if (module == "ocr") {
-            screen = TextPage();
+            _textKey = GlobalKey<TextPageState>();
+            screen = TextPage(key: _textKey, voiceAgent: _voiceAgent);
           } else if (module == "voice_command") {
             // Voice command mode doesn't need its own screen — the agent is
             // just listening on Home. Nothing to push.
@@ -104,23 +115,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             print('launch_module route clearance error: $e');
           }
 
-          _moduleScreenOpen = true;
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => screen),
-          ).then((_) {
-            // Screen was popped (back button, stop button, or system back).
-            _moduleScreenOpen = false;
-          });
+          _pushModule(screen);
         });
       },
 
       onCaptureScene: () {
-        print("Capture Scene");
+        _sceneKey?.currentState?.captureForAgent();
       },
 
       onCaptureOcr: () {
-        print("Capture OCR");
+        _textKey?.currentState?.captureForAgent();
       },
 
       onRequestGps: () {
@@ -142,6 +146,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _connect() async {
+    // connectSession() already enables the mic by default (always-listening
+    // — the agent needs to hear "stop"/"navigation"/etc. no matter which
+    // screen is on top, and there's no mic UI on the pushed module screens
+    // to re-enable it from). Nothing further to do here on success.
     final ok = await _voiceAgent.connectSession();
     if (!ok && mounted) {
       setState(() {
@@ -150,6 +158,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
+  /// Manual mute/unmute — convenience only, the mic is on by default once
+  /// connected.
   Future<void> _toggleMic() async {
     if (!isConnected) {
       // Connection failed earlier (e.g. token fetch error) — retry it.
@@ -157,6 +167,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       return;
     }
     await _voiceAgent.setMicEnabled(!isUserSpeaking);
+  }
+
+  /// Push a module screen and make sure the agent's state machine resyncs
+  /// to HOME the moment it's popped, however that happens (back button,
+  /// system back, or the agent's own go_home — the last one is a harmless
+  /// no-op since the agent is already HOME by then).
+  void _pushModule(Widget screen) {
+    _moduleScreenOpen = true;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen)).then((
+      _,
+    ) {
+      _moduleScreenOpen = false;
+      _voiceAgent.sendModuleClosed();
+    });
   }
 
   @override
@@ -192,9 +216,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   icon: Icons.text_fields,
                   onTap: () {
                     _voiceAgent.sendModuleStart("ocr");
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => TextPage()),
+                    _textKey = GlobalKey<TextPageState>();
+                    _pushModule(
+                      TextPage(key: _textKey, voiceAgent: _voiceAgent),
                     );
                   },
                 ),
@@ -208,10 +232,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   icon: Icons.navigation,
                   onTap: () {
                     _voiceAgent.sendModuleStart("navigation");
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => SpeechPage()),
-                    );
+                    _pushModule(SpeechPage(voiceAgent: _voiceAgent));
                   },
                 ),
               ),
@@ -224,10 +245,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   icon: Icons.visibility,
                   onTap: () {
                     _voiceAgent.sendModuleStart("scene");
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => CameraReaderScreen(),
+                    _sceneKey = GlobalKey<CameraReaderScreenState>();
+                    _pushModule(
+                      CameraReaderScreen(
+                        key: _sceneKey,
+                        voiceAgent: _voiceAgent,
                       ),
                     );
                   },
@@ -273,11 +295,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
               ),
 
-              // Center - Microphone with animations
+              // Center - Logo + Microphone with animations
               Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    Image.asset(
+                      'lib/assets/nav-logo.png',
+                      width: 72,
+                      height: 72,
+                    ),
+                    const SizedBox(height: 24),
                     GestureDetector(
                       onTap: _toggleMic,
                       child: Stack(

@@ -2,98 +2,47 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
+/// Image captioning client. Calls the NavVision backend's /caption proxy
+/// instead of Groq directly — the Groq API key lives only on the server,
+/// never inside the shipped app.
 class GemmaService {
-  // TODO: Load from secure storage or environment, NOT hardcoded
-  static const _groqApiKey = '';
-  static const _groqUrl = 'https://api.groq.com/openai/v1/chat/completions';
-  static const _model = 'meta-llama/llama-4-scout-17b-16e-instruct';
+  final String baseUrl;
+
+  GemmaService({this.baseUrl = 'http://192.168.18.59:8000'});
 
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
 
   Future<void> init() async {
-    try {
-      // Quick ping to verify API key works
-      final response = await http
-          .get(
-            Uri.parse('https://api.groq.com/openai/v1/models'),
-            headers: {'Authorization': 'Bearer $_groqApiKey'},
-          )
-          .timeout(const Duration(seconds: 5));
-
-      if (response.statusCode != 200) {
-        throw Exception('Invalid Groq API key or unreachable');
-      }
-
-      _isInitialized = true;
-      print('✅ Groq connected.');
-    } catch (e) {
-      throw Exception('Groq init failed: $e');
-    }
-  }
-
-  Future<String> generateText(String prompt) async {
-    _ensureReady();
-    return _generate(prompt: prompt);
+    _isInitialized = true;
   }
 
   Future<String> generateCaption(
     Uint8List imageBytes, {
     String prompt =
         'Describe this image in one or two short sentences only. Be direct and concise.',
+    int maxTokens = 200,
   }) async {
     _ensureReady();
-    return _generate(prompt: prompt, imageBytes: imageBytes);
-  }
-
-  Future<String> _generate({
-    required String prompt,
-    Uint8List? imageBytes,
-  }) async {
-    final messages = <Map<String, dynamic>>[];
-
-    if (imageBytes != null) {
-      final base64Image = base64Encode(imageBytes);
-      messages.add({
-        'role': 'user',
-        'content': [
-          {
-            'type': 'image_url',
-            'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
-          },
-          {'type': 'text', 'text': prompt},
-        ],
-      });
-    } else {
-      messages.add({'role': 'user', 'content': prompt});
-    }
-
-    print('📤 Sending to Groq...');
 
     final response = await http
         .post(
-          Uri.parse(_groqUrl),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $_groqApiKey',
-          },
+          Uri.parse('$baseUrl/caption'),
+          headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
-            'model': _model,
-            'messages': messages,
-            'max_tokens': 60,
-            'temperature': 0.3,
+            'image_base64': base64Encode(imageBytes),
+            'prompt': prompt,
+            'max_tokens': maxTokens,
           }),
         )
-        .timeout(const Duration(seconds: 10));
-
-    print('📥 Groq status: ${response.statusCode}');
+        .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200) {
-      throw Exception('Groq error [${response.statusCode}]: ${response.body}');
+      throw Exception('Caption error [${response.statusCode}]: ${response.body}');
     }
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    return (decoded['choices'][0]['message']['content'] as String).trim();
+    return (decoded['caption'] as String).trim();
   }
 
   void _ensureReady() {

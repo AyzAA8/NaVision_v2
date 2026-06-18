@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(lsof -nP -iTCP:8000 -sTCP:LISTEN)",
+      "Bash(kill 43075)",
+      "Bash(python3 -m py_compile main.py)",
+      "Bash(python3 -m py_compile depth_estimator.py)",
+      "Bash(identify /Users/apple/Documents/flutterProjects/navvision/assets/nav-logo.png)",
+      "Bash(flutter pub *)",
+      "Bash(dart run *)",
+      "Bash(python3 -m py_compile agent.py)",
+      "Bash(python3 -c \"import agent\")",
+      "Bash(/Users/apple/Documents/flutterProjects/navvision/backend/venv/bin/python3 agent.py dev)",
+      "Bash(wait)",
+      "Bash(/Users/apple/Documents/flutterProjects/navvision/backend/venv/bin/python3 -c ' *)",
+      "Bash(/Users/apple/Documents/flutterProjects/navvision/backend/venv/bin/pip show *)",
+      "Bash(/Users/apple/Documents/flutterProjects/navvision/backend/venv/bin/python3 -m py_compile agent.py)"
+    ]
+  }
+}

@@ -18,7 +18,7 @@ class WebSocketService {
 
   // Change this to your laptop's local IP address
   // Find it with: ipconfig (Windows) or ifconfig (Mac/Linux)
-  static const String serverUrl = 'ws://192.168.0.115:8000/ws';
+  static const String serverUrl = 'ws://192.168.18.59:8000/ws';
 
   // Called when server sends back an alert
   Function(Map<String, dynamic>)? onAlert;

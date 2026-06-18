@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
 import '../services/websocket_service.dart';
-import '../services/tts_service.dart';
+import '../services/voice_agent_service.dart';
 
 class SpeechPage extends StatefulWidget {
-  const SpeechPage({super.key});
+  final VoiceAgentService? voiceAgent;
+
+  const SpeechPage({super.key, this.voiceAgent});
 
   @override
   State<SpeechPage> createState() => _SpeechPageState();
@@ -19,7 +21,6 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
   CameraController? _controller;
 
   final WebSocketService _ws = WebSocketService();
-  final TTSService _tts = TTSService();
 
   List<CameraDescription> _cameras = [];
 
@@ -30,10 +31,12 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
   String _alertLabel = '';
   String _alertLevel = '';
   double _alertDistance = 0;
+  String _alertDirection = '';
+  bool _alertIsDoor = false;
   String _statusText = 'Press play to start scanning';
 
   DateTime _lastFrameSent = DateTime.now();
-  static const int _frameIntervalMs = 4000;
+  static const int _frameIntervalMs = 1200;
   bool _isProcessingFrame = false;
 
   @override
@@ -44,17 +47,14 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
   }
 
   Future<void> _initCamera() async {
-    debugPrint("1. Entering initCamera");
+    try {
+      debugPrint("1. Entering initCamera");
 
-    {
       _cameras = await availableCameras();
-
+      debugPrint("2. Cameras found: ${_cameras.length}");
       if (_cameras.isEmpty) {
-        debugPrint("2. No cameras found");
-        return;
+        throw Exception("No cameras found");
       }
-
-      debugPrint("3. Cameras found: ${_cameras.length}");
 
       _controller = CameraController(
         _cameras.first,
@@ -63,23 +63,24 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
 
-      debugPrint("4. Controller created");
+      debugPrint("3. Controller created");
 
       await _controller!.initialize();
+
+      debugPrint("4. Camera initialized");
 
       if (!mounted) return;
 
       setState(() {
         _cameraReady = true;
       });
-
-      debugPrint("Camera ready");
+    } catch (e, s) {
+      debugPrint("CAMERA ERROR: $e");
+      debugPrint("$s");
     }
   }
 
   Future<void> _init() async {
-    await _tts.init();
-
     _ws.onConnectionChange = (connected) {
       if (mounted) setState(() => _serverConnected = connected);
     };
@@ -90,24 +91,36 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
           setState(() {
             _alertLabel = '';
             _alertLevel = '';
+            _alertDirection = '';
+            _alertIsDoor = false;
             _statusText = "Path clear";
           });
         }
         return;
       }
 
-      final label = alert['label'];
-      final level = alert['level'];
-      final distance = (alert['distance'] as num).toDouble();
+      final label = (alert['label'] as String?) ?? '';
+      final level = (alert['level'] as String?) ?? 'warning';
+      final distance = (alert['distance'] as num?)?.toDouble() ?? 0.0;
+      final direction = (alert['direction'] as String?) ?? '';
+      final isDoor = (alert['is_door'] as bool?) ?? false;
+      // Server builds the full natural-language phrase including direction
+      // and door-seeking guidance — use it directly.
+      final spokenText = (alert['text'] as String?) ??
+          (level == 'danger'
+              ? 'Warning! $label ${distance.toStringAsFixed(1)} meters ahead'
+              : '$label ${distance.toStringAsFixed(1)} meters ahead');
 
-      _tts.speakAlert(label, level, distance);
+      widget.voiceAgent?.sendNavigationText(spokenText);
 
       if (mounted) {
         setState(() {
           _alertLabel = label;
           _alertLevel = level;
           _alertDistance = distance;
-          _statusText = "$label detected";
+          _alertDirection = direction;
+          _alertIsDoor = isDoor;
+          _statusText = isDoor ? "Door detected" : "$label detected";
         });
       }
 
@@ -116,6 +129,8 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
           setState(() {
             _alertLabel = '';
             _alertLevel = '';
+            _alertDirection = '';
+            _alertIsDoor = false;
           });
         }
       });
@@ -125,7 +140,19 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
 
     await _initCamera();
 
-    if (mounted) {
+    // Auto-start scanning — the voice agent already tells the user
+    // "Navigation mode on, I'll guide you and warn you about obstacles" the
+    // moment this screen opens, so narration has to actually start without
+    // requiring a manual tap a blind user can't reliably find.
+    if (_controller != null && _controller!.value.isInitialized) {
+      await _controller!.startImageStream(_onFrame);
+      if (mounted) {
+        setState(() {
+          _isScanning = true;
+          _statusText = "Scanning started...";
+        });
+      }
+    } else if (mounted) {
       setState(() {
         _isScanning = false;
         _statusText = "Press start to scan";
@@ -227,7 +254,6 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     _ws.disconnect();
-    _tts.dispose();
     super.dispose();
   }
 
@@ -418,18 +444,28 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
   }
 
   Widget _buildAlertBanner() {
+    final isDoor = _alertIsDoor;
     final isDanger = _alertLevel == 'danger';
+    final bannerColor = isDoor
+        ? Colors.blue.shade700
+        : isDanger
+            ? Colors.red.shade700
+            : Colors.orange.shade700;
+    final glowColor = isDoor ? Colors.blue : isDanger ? Colors.red : Colors.orange;
+
+    final dirLabel = _alertDirection.isNotEmpty && _alertDirection != 'straight'
+        ? ' • ${_alertDirection.toUpperCase()}'
+        : '';
+
     return Container(
       key: const ValueKey('alert'),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
-        color: isDanger
-            ? Colors.red.shade700.withOpacity(0.92)
-            : Colors.orange.shade700.withOpacity(0.92),
+        color: bannerColor.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: (isDanger ? Colors.red : Colors.orange).withOpacity(0.4),
+            color: glowColor.withValues(alpha: 0.4),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -438,7 +474,11 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
       child: Row(
         children: [
           Icon(
-            isDanger ? Icons.warning_rounded : Icons.info_rounded,
+            isDoor
+                ? Icons.door_front_door_rounded
+                : isDanger
+                    ? Icons.warning_rounded
+                    : Icons.info_rounded,
             color: Colors.white,
             size: 30,
           ),
@@ -449,7 +489,7 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _alertLabel.toUpperCase(),
+                  '${_alertLabel.toUpperCase()}$dirLabel',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -459,7 +499,8 @@ class _SpeechPageState extends State<SpeechPage> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${_alertDistance.toStringAsFixed(1)} metres ahead',
+                  '${_alertDistance.toStringAsFixed(1)} m'
+                  '${_alertDirection == "straight" ? " ahead" : " — $_alertDirection"}',
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],

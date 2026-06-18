@@ -1,20 +1,21 @@
 import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../services/gemma_service.dart';
+import 'services/gemma_service.dart';
+import 'services/voice_agent_service.dart';
 
 class TextPage extends StatefulWidget {
-  const TextPage({super.key});
+  final VoiceAgentService? voiceAgent;
+
+  const TextPage({super.key, this.voiceAgent});
 
   @override
-  State<TextPage> createState() => _TextPageState();
+  State<TextPage> createState() => TextPageState();
 }
 
-class _TextPageState extends State<TextPage> {
-  final FlutterTts tts = FlutterTts();
+class TextPageState extends State<TextPage> {
   final ImagePicker _picker = ImagePicker();
   final GemmaService _gemma = GemmaService();
 
@@ -78,11 +79,18 @@ class _TextPageState extends State<TextPage> {
     );
   }
 
+  /// Entry point for the voice agent: it tells us to capture right now via
+  /// the `capture_ocr` agent_command, routed here through a GlobalKey by
+  /// HomeScreen (since this screen lives on a pushed route the agent has no
+  /// other handle to).
+  Future<void> captureForAgent() => _captureAndReadText();
+
   Future<void> _captureAndReadText() async {
     if (_isProcessing ||
         _cameraController == null ||
-        !_cameraController!.value.isInitialized)
+        !_cameraController!.value.isInitialized) {
       return;
+    }
 
     setState(() {
       _isProcessing = true;
@@ -96,10 +104,13 @@ class _TextPageState extends State<TextPage> {
 
       if (mounted) {
         setState(() => _extractedText = result);
-        await tts.speak(result);
       }
+      // Narration goes through the LiveKit agent only — no local TTS, to
+      // avoid two voices speaking the same text at once.
+      await widget.voiceAgent?.sendOcrText(result);
     } catch (e) {
       if (mounted) setState(() => _extractedText = 'Error: $e');
+      await widget.voiceAgent?.sendModuleError(e.toString());
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -120,21 +131,21 @@ class _TextPageState extends State<TextPage> {
 
       if (mounted) {
         setState(() => _extractedText = result);
-        await tts.speak(result);
       }
+      // Narration goes through the LiveKit agent only — no local TTS, to
+      // avoid two voices speaking the same text at once.
+      await widget.voiceAgent?.sendOcrText(result);
     } catch (e) {
       if (mounted) setState(() => _extractedText = 'Error: $e');
+      await widget.voiceAgent?.sendModuleError(e.toString());
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
-  Future<void> _stop() async => await tts.stop();
-
   @override
   void dispose() {
     _cameraController?.dispose();
-    tts.stop();
     super.dispose();
   }
 
@@ -227,30 +238,6 @@ class _TextPageState extends State<TextPage> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Stop TTS button
-                if (_extractedText.isNotEmpty)
-                  GestureDetector(
-                    onTap: _stop,
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.2),
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.stop,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-
-                if (_extractedText.isNotEmpty) const SizedBox(width: 24),
-
                 // Main capture button
                 GestureDetector(
                   onTap: _isProcessing ? null : _captureAndReadText,
@@ -296,10 +283,11 @@ class _TextPageState extends State<TextPage> {
 
                 if (_extractedText.isNotEmpty) const SizedBox(width: 24),
 
-                // Speak again button
+                // Speak again button — re-sends the text to the agent so it
+                // narrates it again (no local TTS).
                 if (_extractedText.isNotEmpty)
                   GestureDetector(
-                    onTap: () => tts.speak(_extractedText),
+                    onTap: () => widget.voiceAgent?.sendOcrText(_extractedText),
                     child: Container(
                       width: 52,
                       height: 52,

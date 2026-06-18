@@ -4,6 +4,7 @@ import 'package:nav_vision/home.dart';
 import 'package:nav_vision/navigation.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const NavVision());
 }
 
